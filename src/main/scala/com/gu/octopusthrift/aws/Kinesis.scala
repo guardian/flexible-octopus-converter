@@ -3,6 +3,8 @@ package com.gu.octopusthrift.aws
 import java.nio.ByteBuffer
 import java.util.UUID
 
+import com.amazonaws.ClientConfiguration
+import com.amazonaws.client.builder.AwsClientBuilder.EndpointConfiguration
 import com.amazonaws.services.kinesis.model.PutRecordRequest
 import com.amazonaws.services.kinesis.{ AmazonKinesis, AmazonKinesisClientBuilder }
 import com.gu.octopusthrift.Config
@@ -10,9 +12,16 @@ import com.gu.octopusthrift.services.Logging
 
 class Kinesis(config: Config) extends Logging {
 
-  private val builder = AmazonKinesisClientBuilder.defaultClient()
-
-  private lazy val kinesisClient: AmazonKinesis = builder
+  private val kinesisClient: AmazonKinesis = sys.env.get("OCTOPUS_KINESIS_ENDPOINT") match {
+    case Some(endpoint) =>
+      AmazonKinesisClientBuilder
+        .standard()
+        .withEndpointConfiguration(new EndpointConfiguration(endpoint, sys.env("AWS_REGION")))
+        .withClientConfiguration(
+          new ClientConfiguration().withClientExecutionTimeout(5000).withMaxErrorRetry(0))
+        .build()
+    case None => AmazonKinesisClientBuilder.defaultClient()
+  }
 
   def publish(message: Array[Byte]): Unit = {
     val partitionKey = UUID.randomUUID().toString
