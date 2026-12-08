@@ -53,3 +53,9 @@ enablePlugins(JavaAppPackaging)
 
 Universal / topLevelDirectory := None
 Universal / packageName := normalizedName.value
+
+val stageSmokeCompiler = taskKey[Unit]("Stage the Scala compiler for the isolated packaged smoke")
+stageSmokeCompiler := {
+  val destination = file(sys.env("SMOKE_COMPILER_DIR"))
+  IO.copy(scalaInstance.value.allJars.map(jar => jar -> (destination / jar.getName)))
+}

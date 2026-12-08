@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# != 1 || ! -f $1 || ! -r $1 ]]; then
+  echo "Usage: smoke/run <path-to-existing-release.zip>" >&2
+  exit 2
+fi
+
+if ! docker compose version >/dev/null; then
+  echo "The packaged smoke requires Docker Compose v2." >&2
+  exit 2
+fi
+
+if ! command -v sbt >/dev/null; then
+  echo "The packaged smoke requires sbt to stage the Scala compiler." >&2
+  exit 2
+fi
+
+limit=timeout
+if ! command -v "$limit" >/dev/null; then limit=gtimeout; fi
+if ! command -v "$limit" >/dev/null; then
+  echo "The packaged smoke requires GNU timeout (gtimeout on macOS)." >&2
+  exit 2
+fi
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+SMOKE_ZIP="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"
+SMOKE_COMPILER_DIR="$(mktemp -d)"
+export SMOKE_ZIP SMOKE_COMPILER_DIR
+project="octopus-smoke-$$-$RANDOM"
+compose_started=false
+
+compose() {
+  local duration=$1
+  shift
+  "$limit" --kill-after=5s "$duration" docker compose \
+    --env-file /dev/null --project-name "$project" --file "$here/compose.yaml" "$@"
+}
+
+cleanup() {
+  local status=$?
+  if (( status != 0 )); then
+    echo "Packaged smoke failed during $phase (exit $status)" >&2
+    if $compose_started; then
+      compose 10s logs --no-color --tail=30 ministack >&2 || true
+    fi
+  fi
+  if $compose_started && ! compose 30s down --volumes --remove-orphans --timeout 5; then
+    echo "Could not clean up Compose project $project" >&2
+    if (( status == 0 )); then status=1; fi
+  fi
+  if ! rm -rf -- "$SMOKE_COMPILER_DIR" && (( status == 0 )); then status=1; fi
+  exit "$status"
+}
+
+phase="Scala compiler staging"
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+(cd "$here/.." && "$limit" --kill-after=5s 240s sbt stageSmokeCompiler)
+
+phase="local stream setup"
+compose_started=true
+compose 120s up -d ministack
+phase="Java 21 runner (see the preceding smoke phase logs)"
+compose 120s run --rm --no-deps -T harness
