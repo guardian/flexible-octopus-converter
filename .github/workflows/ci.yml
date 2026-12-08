@@ -5,26 +5,30 @@ on:
     branches: ["main"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to Riff-Raff after the smoke passes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    permissions: 
-      # required by guardian/actions-riff-raff
-      id-token: write
-      pull-requests: write
-      contents: read
+    outputs:
+      release-artifact-id: ${{ steps.release.outputs.artifact-id }}
+      build-number: ${{ steps.number.outputs.build-number }}
 
     steps:
-      # Seed the build number with last number from TeamCity.
-      # This env var is used by the JS, and SBT builds, and guardian/actions-riff-raff.
-      # Set the value early, rather than `buildNumberOffset` in guardian/actions-riff-raff, to ensure each usage has the same number.
-      # For some reason, it's not possible to mutate GITHUB_RUN_NUMBER, so set BUILD_NUMBER instead.
       - name: Set BUILD_NUMBER environment variable
+        id: number
         run: |
-          LAST_TEAMCITY_BUILD=109
-          echo "BUILD_NUMBER=$(( $GITHUB_RUN_NUMBER + $LAST_TEAMCITY_BUILD ))" >> $GITHUB_ENV
+          # Keep numbering continuous with the old TeamCity builds.
+          build_number=$((GITHUB_RUN_NUMBER + 109))
+          echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+          echo "build-number=$build_number" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
 
@@ -35,13 +39,64 @@ jobs:
           cache: sbt
 
       - name: Install sbt
-        uses: sbt/setup-sbt@v1 
+        uses: sbt/setup-sbt@v1
 
       - name: Build and Test project
-        run: |
-          sbt clean compile test Universal/packageBin
+        run: sbt clean compile test Universal/packageBin
 
+      - uses: actions/upload-artifact@v7
+        id: release
+        with:
+          name: octopus-converter-release-${{ github.run_attempt }}
+          path: target/universal/octopus-converter.zip
+          if-no-files-found: error
+          compression-level: 0
+      - name: Require a release artifact ID
+        if: steps.release.outputs.artifact-id == ''
+        run: |
+          echo "::error::The candidate ZIP upload did not return an artifact ID"
+          exit 1
+
+  packaged-smoke:
+    name: Smoke test packaged converter
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: 11
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.release-artifact-id }}
+          path: target/universal
+      - name: Verify the packaged handler's Kinesis output
+        run: smoke/run target/universal/octopus-converter.zip
+
+  publish:
+    name: Publish to Riff-Raff
+    needs: [build, packaged-smoke]
+    # Fork PRs cannot use the Riff-Raff role; they still run the smoke.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    env:
+      BUILD_NUMBER: ${{ needs.build.outputs.build-number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.release-artifact-id }}
+          path: target/universal
       - uses: guardian/actions-riff-raff@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         with:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           roleArn: ${{ secrets.GU_RIFF_RAFF_ROLE_ARN }}
