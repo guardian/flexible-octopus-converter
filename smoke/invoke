@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+
+echo "Smoke phase: extract release archive"
+cd "$work"
+jar xf "$1" lib/
+if ! compgen -G 'lib/*.jar' >/dev/null; then
+  echo "Release archive has no JARs directly under lib/: $1" >&2
+  exit 1
+fi
+
+echo "Smoke phase: compile Scala harness against the release JARs"
+mkdir classes
+printf -v classpath '%s:' lib/*.jar
+java -Duser.home="$work" -cp "$3/*" scala.tools.nsc.Main \
+  -release:21 -classpath "${classpath%:}" -d classes "$here/Smoke.scala"
+
+echo "Smoke phase: load packaged handler"
+java -Duser.home="$work" -cp 'classes:lib/*' smoke.Smoke "$2"

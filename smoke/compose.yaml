@@ -1,0 +1,37 @@
+services:
+  ministack:
+    image: ministackorg/ministack:1.5.46
+
+  harness:
+    image: amazoncorretto:21
+    entrypoint: ["bash", "/smoke/invoke", "/candidate.zip", "/fixture.json", "/compiler"]
+    environment:
+      OCTOPUS_KINESIS_ENDPOINT: http://ministack:4566
+      AWS_REGION: eu-west-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_CBOR_DISABLE: "true"
+      AWS_EC2_METADATA_DISABLED: "true"
+      thriftStream: octopus-smoke-output
+      stage: SMOKE
+      deadLetterQueue: unused
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
+    volumes:
+      - .:/smoke:ro
+      - ../src/test/resources/example.json:/fixture.json:ro
+      - ${SMOKE_COMPILER_DIR:?Use smoke/run to stage the Scala compiler}:/compiler:ro
+      - type: bind
+        source: ${SMOKE_ZIP:?Pass the release ZIP to smoke/run}
+        target: /candidate.zip
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  default:
+    internal: true
