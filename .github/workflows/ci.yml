@@ -32,14 +32,9 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: guardian/setup-scala@a56ffbd38d33f7a8afb995c8f43c5e0d0b9e06fa # v2.0.2
         with:
-          distribution: corretto
-          java-version: 11
-          cache: sbt
-
-      - name: Install sbt
-        uses: sbt/setup-sbt@v1
+          major-java-version: '11'
 
       - name: Build and Test project
         run: sbt clean compile test Universal/packageBin
@@ -64,12 +59,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: guardian/setup-scala@a56ffbd38d33f7a8afb995c8f43c5e0d0b9e06fa # v2.0.2
         with:
-          distribution: corretto
-          java-version: 11
-          cache: sbt
-      - uses: sbt/setup-sbt@v1
+          major-java-version: '11'
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build.outputs.release-artifact-id }}
