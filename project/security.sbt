@@ -1,1 +1,1 @@
-dependencyOverrides += "org.apache.commons" % "commons-lang3" % "3.18.0"
+dependencyOverrides += "org.apache.commons" % "commons-lang3" % "3.22.0"
