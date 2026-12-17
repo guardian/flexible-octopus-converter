@@ -1,10 +1,8 @@
 package com.gu.octopusthrift.util
 
-import java.io.ByteArrayInputStream
-
-import com.twitter.scrooge.{ ThriftStruct, ThriftStructCodec }
+import com.twitter.scrooge.ThriftStruct
 import org.apache.thrift.protocol.TCompactProtocol
-import org.apache.thrift.transport.{ TIOStreamTransport, TMemoryBuffer }
+import org.apache.thrift.transport.TMemoryBuffer
 
 object ThriftSerializer {
 
@@ -13,12 +11,5 @@ object ThriftSerializer {
     val protocol = new TCompactProtocol(buffer)
     struct.write(protocol)
     buffer.getArray
-  }
-
-  def deserialize[T <: ThriftStruct](responseBody: Array[Byte], codec: ThriftStructCodec[T]): T = {
-    val bbis = new ByteArrayInputStream(responseBody)
-    val transport = new TIOStreamTransport(bbis)
-    val protocol = new TCompactProtocol(transport)
-    codec.decode(protocol)
   }
 }
