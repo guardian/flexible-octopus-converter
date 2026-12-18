@@ -3,11 +3,11 @@
 Prerequisites: Bash, Docker with Compose v2, GNU `timeout` (`gtimeout` on
 macOS), and sbt with a host JDK (CI uses Corretto 11). The runner accepts an
 already-built ZIP and uses sbt to stage the project's Scala compiler. The
-Corretto container supplies Java 21. To build the candidate as CI does:
+Corretto container supplies Java 21. Build a fresh release ZIP or pass a downloaded ZIP to replay:
 
 ```sh
-sbt clean compile test Universal/packageBin
-smoke/run target/universal/octopus-converter.zip
+./scripts/test-smoke.sh
+./scripts/test-smoke.sh /path/to/octopus-converter.zip
 ```
 
 The ZIP is mounted read-only. The runner extracts its `lib/` JARs to scratch
